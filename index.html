@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>listening — тренировка на слух</title>
+<style>
+  :root{
+    --bg:#fafaf8; --fg:#171716; --muted:#8b8b85; --line:#e6e5e0;
+    --ok:#15803d; --bad:#b42318; --card:#ffffff;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#101010; --fg:#ececea; --muted:#8d8d87; --line:#262624; --ok:#4ade80; --bad:#f87171; --card:#161615; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg)}
+  body{font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  main{max-width:660px;margin:0 auto;padding:56px 20px 96px}
+  header{margin-bottom:28px}
+  h1{font-size:22px;font-weight:650;letter-spacing:-.02em;margin:0 0 6px}
+  .sub{margin:0;color:var(--muted);font-size:14px}
+  form{display:flex;gap:8px;flex-wrap:wrap}
+  input[type=url]{flex:1 1 260px;min-width:0;background:transparent;border:1px solid var(--line);border-radius:10px;padding:11px 14px;font:inherit;color:var(--fg);outline:none;transition:border-color .15s}
+  input[type=url]:focus{border-color:var(--fg)}
+  input[type=url]::placeholder,textarea::placeholder{color:var(--muted)}
+  textarea{width:100%;background:transparent;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;color:var(--fg);resize:vertical;outline:none;transition:border-color .15s}
+  textarea:focus{border-color:var(--fg)}
+  button{background:var(--fg);color:var(--bg);border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:550;cursor:pointer;transition:opacity .15s}
+  button:hover{opacity:.88}
+  button:disabled{opacity:.4;cursor:default}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+  button.ghost:hover{border-color:var(--fg);opacity:1}
+  .status{min-height:22px;margin:14px 0 0;font-size:14px;color:var(--muted)}
+  .status.err{color:var(--bad)}
+  #playerWrap{aspect-ratio:16/9;margin-top:24px;border-radius:12px;overflow:hidden;background:#000}
+  #playerWrap iframe{width:100%;height:100%;border:0;display:block}
+  #practice{margin-top:22px}
+  .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .row + .row{margin-top:12px}
+  .seg-info{font-size:13px;color:var(--muted);margin-right:auto}
+  .seg-info b{color:var(--fg);font-weight:600}
+  select{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 10px;font:inherit;cursor:pointer;outline:none}
+  select:focus{border-color:var(--fg)}
+  #answer{margin-top:12px}
+  .result{margin-top:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px 16px}
+  .score{font-size:13px;color:var(--muted);margin-bottom:8px}
+  .score.good{color:var(--ok)}
+  .transcript{margin:0;font-size:15px;line-height:1.7}
+  .ok{color:var(--ok)}
+  .miss{color:var(--bad);text-decoration:underline dashed;text-underline-offset:3px}
+  details{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+  summary{cursor:pointer;font-size:14px;color:var(--muted);list-style:none;user-select:none}
+  summary::-webkit-details-marker{display:none}
+  summary:hover{color:var(--fg)}
+  details textarea{margin-top:12px}
+  details button{margin-top:10px}
+  .hint{font-size:13px;color:var(--muted);margin:10px 0 0}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>listening</h1>
+    <p class="sub">вставь ссылку на YouTube — слушай фрагменты по 10–15 секунд и пиши, что услышал</p>
+  </header>
+
+  <form id="loadForm" autocomplete="off">
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required>
+    <button id="loadBtn" type="submit">загрузить</button>
+  </form>
+
+  <p id="status" class="status"></p>
+
+  <div id="playerWrap" hidden><div id="player"></div></div>
+
+  <section id="practice" hidden>
+    <div class="row">
+      <div class="seg-info">фрагмент <b id="segNum">1</b> / <span id="segTotal">0</span> · <span id="segTime"></span></div>
+      <select id="speed" aria-label="скорость">
+        <option value="1">1×</option>
+        <option value="0.75">0.75×</option>
+        <option value="0.5">0.5×</option>
+      </select>
+      <button id="btnPlay" type="button">слушать</button>
+      <button id="btnReplay" type="button" class="ghost" title="повторить">↺</button>
+    </div>
+
+    <textarea id="answer" rows="2" placeholder="напиши, что услышал…" spellcheck="false"></textarea>
+
+    <div class="row">
+      <button id="btnCheck" type="button">проверить</button>
+      <button id="btnShow" type="button" class="ghost">показать ответ</button>
+      <span style="flex:1"></span>
+      <button id="btnPrev" type="button" class="ghost" title="предыдущий">←</button>
+      <button id="btnNext" type="button" class="ghost" title="следующий">→</button>
+    </div>
+
+    <div id="result" class="result" hidden></div>
+    <p class="hint">Enter — проверить, Shift+Enter — перенос строки</p>
+  </section>
+
+  <details id="manual">
+    <summary>не удалось получить субтитры автоматически? вставь их вручную</summary>
+    <textarea id="manualText" rows="8" placeholder="SRT / VTT или строки вида:&#10;[00:12] Hello, how are you?&#10;[00:15] I'm fine, thanks." spellcheck="false"></textarea>
+    <button id="btnManual" type="button">разобрать</button>
+  </details>
+</main>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+(() => {
+  'use strict';
+
+  const $ = (s) => document.querySelector(s);
+
+  const urlInput = $('#url');
+  const loadForm = $('#loadForm');
+  const loadBtn = $('#loadBtn');
+  const statusEl = $('#status');
+  const playerWrap = $('#playerWrap');
+  const practice = $('#practice');
+  const manual = $('#manual');
+  const manualText = $('#manualText');
+  const manualBtn = $('#btnManual');
+  const answerEl = $('#answer');
+  const resultEl = $('#result');
+  const segNum = $('#segNum');
+  const segTotal = $('#segTotal');
+  const segTime = $('#segTime');
+  const speedSel = $('#speed');
+
+  let videoId = null;
+  let segments = [];
+  let current = -1;
+  let answers = {};
+  let rate = 1;
+
+  let ytReady = false;
+  let player = null;
+  let playerReady = false;
+  let pendingPlay = null;
+  let createTimer = null;
+  let busy = false;
+
+  const PROXIES = [
+    (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+    (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+    (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+  ];
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  const num = (v, d) => Number.isFinite(+v) ? +v : d;
+
+  const norm = (w) => String(w).toLowerCase()
+    .replace(/\u2019/g, "'")
+    .replace(/[^a-z0-9']/g, '')
+    .replace(/^'+|'+$/g, '');
+
+  const tokenize = (s) => String(s).split(/\s+/).map(norm).filter(Boolean);
+
+  const fmtTime = (sec) => {
+    const s = Math.max(0, Math.floor(sec));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg || '';
+    statusEl.classList.toggle('err', !!isErr);
+  }
+
+  function setBusy(v) {
+    busy = v;
+    loadBtn.disabled = v;
+    manualBtn.disabled = v;
+    loadBtn.textContent = v ? '…' : 'загрузить';
+  }
+
+  async function tryFetch(url, check, timeoutMs) {
+    const limit = timeoutMs || 9000;
+    for (const make of PROXIES) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), limit);
+      try {
+        const res = await fetch(make(url), { cache: 'no-store', signal: ctrl.signal });
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (!text || text.length < 40) continue;
+        if (check && !check(text)) continue;
+        return text;
+      } catch (e) { /* пробуем следующий прокси */ }
+      finally { clearTimeout(timer); }
+    }
+    return null;
+  }
+
+  const ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+  function extractId(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return null;
+    let candidate = null;
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+      if (host === 'youtu.be') {
+        candidate = u.pathname.split('/').filter(Boolean)[0] || null;
+      } else if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+        candidate = u.searchParams.get('v');
+        if (!candidate) {
+          const m = u.pathname.match(/\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/);
+          if (m) candidate = m[1];
+        }
+      }
+    } catch (e) { /* не URL */ }
+    if (!candidate) {
+      const m = raw.match(/([A-Za-z0-9_-]{11})(?:[?&#/]|$)/);
+      if (m) candidate = m[1];
+    }
+    return candidate && ID_RE.test(candidate) ? candidate : null;
+  }
+
+  function parseCaptionTracks(html) {
+    const key = '"captionTracks"';
+    const i = html.indexOf(key);
+    if (i < 0) return [];
+    const start = html.indexOf('[', i + key.length);
+    if (start < 0 || start - (i + key.length) > 10) return [];
+
+    let depth = 0, inStr = false, escNext = false;
+    for (let j = start; j < html.length; j++) {
+      const c = html[j];
+      if (inStr) {
+        if (escNext) escNext = false;
+        else if (c === '\\') escNext = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '[') depth++;
+      else if (c === ']') {
+        depth--;
+        if (depth === 0) {
+          try { return JSON.parse(html.slice(start, j + 1)); } catch (e) { return []; }
+        }
+      }
+    }
+    return [];
+  }
+
+  function pickTrack(tracks) {
+    const list = tracks.filter((t) => t && typeof t.baseUrl === 'string');
+    const en = list.filter((t) => /^en/i.test(t.languageCode || ''));
+    return en.find((t) => t.kind !== 'asr') || en[0] ||
+      list.find((t) => t.kind !== 'asr') || list[0] || null;
+  }
+
+  function safeTimedTextUrl(u) {
+    try {
+      const x = new URL(u);
+      if (x.protocol !== 'https:') return null;
+      const h = x.hostname.toLowerCase();
+      if (h !== 'www.youtube.com' && h !== 'youtube.com' &&
+          h !== 'video.google.com' && h !== 'www.google.com') return null;
+      return x.toString();
+    } catch (e) { return null; }
+  }
+
+  function parseSubs(data) {
+    const out = [];
+    const s = data.trim();
+
+    if (s.charAt(0) === '{') {
+      try {
+        const j = JSON.parse(s);
+        for (const ev of (j.events || [])) {
+          const text = (ev.segs || []).map((x) => x.utf8 || '').join('').replace(/\s+/g, ' ').trim();
+          if (!text) continue;
+          const start = num(ev.tStartMs, 0) / 1000;
+          out.push({ start, end: start + num(ev.dDurationMs, 2000) / 1000, text });
+        }
+      } catch (e) { /* попробуем XML ниже */ }
+    }
+
+    if (!out.length && s.indexOf('<text') >= 0) {
+      try {
+        const doc = new DOMParser().parseFromString(s, 'text/xml');
+        doc.querySelectorAll('text').forEach((node) => {
+          const start = num(parseFloat(node.getAttribute('start')), 0);
+          const dur = num(parseFloat(node.getAttribute('dur')), 2);
+          const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+          if (text) out.push({ start, end: start + dur, text });
+        });
+      } catch (e) { /* пусто */ }
+    }
+    return out;
+  }
+
+  function isNoise(text) {
+    const s = String(text).trim();
+    if (!s) return true;
+    if (/^[\s\u266a\u266b\[\]()\-.,!?\u2026]*$/.test(s)) return true;
+    if (/^[\[(]?(music|applause|laughter|silence|noise|inaudible)[\])]?\.?$/i.test(s)) return true;
+    return false;
+  }
+
+  function buildSegments(events) {
+    const clean = events
+      .map((e) => {
+        const start = num(e.start, 0);
+        return { start, end: Math.max(num(e.end, start + 2), start + 0.4), text: String(e.text || '') };
+      })
+      .filter((e) => !isNoise(e.text))
+      .sort((a, b) => a.start - b.start);
+
+    const segs = [];
+    let cur = null;
+
+    const close = () => {
+      if (!cur) return;
+      const text = cur.parts.join(' ').replace(/\s+/g, ' ').trim();
+      if (text) segs.push({ start: cur.start, end: cur.end, text });
+      cur = null;
+    };
+
+    for (const e of clean) {
+      if (!cur) { cur = { start: e.start, end: e.end, parts: [e.text] }; continue; }
+      const dur = e.end - cur.start;
+      const gap = e.start - cur.end;
+      const last = cur.parts[cur.parts.length - 1];
+      const sentenceEnd = /[.!?\u2026]["')\]]?$/.test(last);
+      if (dur > 15 || gap > 2 || (dur >= 10 && sentenceEnd)) {
+        close();
+        cur = { start: e.start, end: e.end, parts: [e.text] };
+      } else {
+        cur.end = Math.max(cur.end, e.end);
+        cur.parts.push(e.text);
+      }
+    }
+    close();
+    return segs;
+  }
+
+  function parseManual(txt) {
+    const t = String(txt).replace(/\r/g, '').replace(/\uFEFF/g, '');
+    const events = [];
+    const timeRe = /(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})/;
+    const toSec = (h, m, s, ms) => (+h || 0) * 3600 + (+m) * 60 + (+s) + (+String(ms).padEnd(3, '0')) / 1000;
+
+    for (const block of t.split(/\n\s*\n/)) {
+      const m = block.match(timeRe);
+      if (!m) continue;
+      const start = toSec(m[1], m[2], m[3], m[4]);
+      const end = toSec(m[5], m[6], m[7], m[8]);
+      const text = block.split('\n')
+        .filter((l) => !timeRe.test(l) && !/^\s*\d+\s*$/.test(l) && !/^\s*WEBVTT/.test(l) && !/^\s*NOTE/.test(l))
+        .join(' ')
+        .replace(/<[^>]*>/g, '')
+        .replace(/\{\\[^}]*\}/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (text) events.push({ start, end: Math.max(end, start + 0.5), text });
+    }
+
+    if (!events.length) {
+      for (const line of t.split('\n')) {
+        const m = line.match(/^\s*\[?(\d{1,2}):(\d{2})\]?\s+(.+)$/);
+        if (!m) continue;
+        const start = (+m[1]) * 60 + (+m[2]);
+        events.push({ start, end: start + 3, text: m[3].trim() });
+      }
+    }
+    return events;
+  }
+
+  async function loadTranscript(id) {
+    const watchUrls = [
+      'https://www.youtube.com/watch?v=' + id + '&hl=en&gl=US',
+      'https://m.youtube.com/watch?v=' + id + '&hl=en'
+    ];
+
+    let tracks = [];
+    for (const wu of watchUrls) {
+      const html = await tryFetch(wu, (x) => x.indexOf('captionTracks') >= 0);
+      if (!html) continue;
+      tracks = parseCaptionTracks(html);
+      if (tracks.length) break;
+    }
+    if (!tracks.length) return null;
+
+    const track = pickTrack(tracks);
+    if (!track) return null;
+
+    const base = safeTimedTextUrl(track.baseUrl);
+    if (!base) return null;
+
+    for (const suffix of ['&fmt=json3', '']) {
+      const data = await tryFetch(
+        base + suffix,
+        (x) => x.trim().charAt(0) === '{' || x.indexOf('<text') >= 0
+      );
+      if (!data) continue;
+      const subs = parseSubs(data);
+      if (subs.length) return subs;
+    }
+    return null;
+  }
+
+  function ensureYT() {
+    if (window.YT && typeof window.YT.Player === 'function') {
+      ytReady = true;
+      return true;
+    }
+    return false;
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    ytReady = true;
+  };
+
+  function createPlayer() {
+    try {
+      player = new YT.Player('player', {
+        videoId: videoId,
+        playerVars: {
+          rel: 0, modestbranding: 1, playsinline: 1,
+          controls: 0, disablekb: 1, iv_load_policy: 3, fs: 0
+        },
+        events: {
+          onReady: () => {
+            playerReady = true;
+            try { player.setPlaybackRate(rate); } catch (e) {}
+            if (pendingPlay !== null) {
+              const i = pendingPlay;
+              pendingPlay = null;
+              playSeg(i);
+            }
+          },
+          onStateChange: (e) => {
+            if (e.data === 1) {
+              try { player.setPlaybackRate(rate); } catch (err) {}
+            }
+          },
+          onError: () => {
+            playerReady = false;
+            pendingPlay = null;
+            setStatus('это видео нельзя встроить — попробуй другое', true);
+          }
+        }
+      });
+    } catch (e) {
+      setStatus('плеер не запустился — обнови страницу', true);
+    }
+  }
+
+  function initPlayer() {
+    playerWrap.hidden = false;
+    if (player) {
+      if (playerReady) {
+        try { player.cueVideoById(videoId); } catch (e) {}
+      }
+      return;
+    }
+    if (ensureYT()) { createPlayer(); return; }
+    if (createTimer) return;
+    createTimer = setInterval(() => {
+      if (ensureYT()) {
+        clearInterval(createTimer);
+        createTimer = null;
+        createPlayer();
+      }
+    }, 200);
+  }
+
+  function playSeg(i) {
+    if (!segments[i]) return;
+    if (!player || !playerReady) { pendingPlay = i; return; }
+    const s = segments[i];
+    try {
+      player.loadVideoById({
+        videoId: videoId,
+        startSeconds: Math.max(0, s.start - 0.2),
+        endSeconds: s.end + 0.15
+      });
+    } catch (e) {
+      setStatus('не получилось запустить видео', true);
+    }
+  }
+
+  function goTo(i, autoplay) {
+    if (i < 0 || i >= segments.length) return;
+    if (current >= 0) answers[current] = answerEl.value;
+    current = i;
+    const s = segments[i];
+    segNum.textContent = i + 1;
+    segTime.textContent = fmtTime(s.start) + ' – ' + fmtTime(s.end);
+    answerEl.value = answers[i] || '';
+    resultEl.hidden = true;
+    resultEl.innerHTML = '';
+    if (autoplay) playSeg(i);
+  }
+
+  function startPractice() {
+    let note = '';
+    if (segments.length > 150) {
+      segments = segments.slice(0, 150);
+      note = ' (первые 150)';
+    }
+    current = -1;
+    answers = {};
+    pendingPlay = null;
+    if (player && playerReady) { try { player.pauseVideo(); } catch (e) {} }
+    segTotal.textContent = segments.length;
+    practice.hidden = false;
+    setStatus('готово: ' + segments.length + ' фрагментов' + note);
+    initPlayer();
+    goTo(0, false);
+  }
+
+  loadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const id = extractId(urlInput.value);
+    if (!id) { setStatus('не понял ссылку — нужна ссылка на YouTube', true); return; }
+
+    setBusy(true);
+    practice.hidden = true;
+    resultEl.hidden = true;
+    if (player && playerReady) { try { player.pauseVideo(); } catch (err) {} }
+    setStatus('ищу субтитры…');
+
+    let subs = null;
+    try { subs = await loadTranscript(id); } catch (err) { subs = null; }
+
+    setBusy(false);
+
+    if (!subs || !subs.length) {
+      segments = [];
+      setStatus('не получилось получить субтитры автоматически', true);
+      manual.hidden = false;
+      manual.open = true;
+      return;
+    }
+
+    videoId = id;
+    segments = buildSegments(subs);
+    if (!segments.length) {
+      setStatus('в субтитрах не нашлось текста', true);
+      manual.hidden = false;
+      manual.open = true;
+      return;
+    }
+    manual.hidden = true;
+    startPractice();
+  });
+
+  manualBtn.addEventListener('click', () => {
+    if (busy) return;
+    const id = extractId(urlInput.value);
+    if (!id) { setStatus('сначала вставь ссылку на видео', true); return; }
+    const events = parseManual(manualText.value);
+    if (!events.length) { setStatus('не нашёл тайм-коды в тексте', true); return; }
+    videoId = id;
+    segments = buildSegments(events);
+    if (!segments.length) { setStatus('получились пустые фрагменты', true); return; }
+    startPractice();
+  });
+
+  const replayCurrent = () => playSeg(current);
+  $('#btnPlay').addEventListener('click', replayCurrent);
+  $('#btnReplay').addEventListener('click', replayCurrent);
+  $('#btnPrev').addEventListener('click', () => goTo(current - 1, true));
+  $('#btnNext').addEventListener('click', () => goTo(current + 1, true));
+
+  speedSel.addEventListener('change', () => {
+    rate = parseFloat(speedSel.value) || 1;
+    if (player && playerReady) {
+      try { player.setPlaybackRate(rate); } catch (e) {}
+    }
+  });
+
+  answerEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      checkAnswer();
+    }
+  });
+
+  $('#btnCheck').addEventListener('click', checkAnswer);
+  $('#btnShow').addEventListener('click', showAnswer);
+
+  function checkAnswer() {
+    if (current < 0) return;
+    const seg = segments[current];
+    const pool = new Map();
+    for (const t of tokenize(answerEl.value)) pool.set(t, (pool.get(t) || 0) + 1);
+
+    const raw = seg.text.split(/\s+/).filter(Boolean);
+    let hit = 0, total = 0;
+    const html = raw.map((w) => {
+      const n = norm(w);
+      if (!n) return esc(w);
+      total++;
+      if ((pool.get(n) || 0) > 0) {
+        pool.set(n, pool.get(n) - 1);
+        hit++;
+        return '<span class="ok">' + esc(w) + '</span>';
+      }
+      return '<span class="miss">' + esc(w) + '</span>';
+    }).join(' ');
+
+    const pct = total ? Math.round((hit / total) * 100) : 0;
+    resultEl.hidden = false;
+    resultEl.innerHTML =
+      '<div class="score' + (pct >= 85 ? ' good' : '') + '">' +
+      pct + '% · ' + hit + ' из ' + total + ' слов</div>' +
+      '<p class="transcript">' + html + '</p>';
+  }
+
+  function showAnswer() {
+    if (current < 0) return;
+    resultEl.hidden = false;
+    resultEl.innerHTML = '<p class="transcript">' + esc(segments[current].text) + '</p>';
+  }
+
+  if (ensureYT()) ytReady = true;
+})();
+</script>
+</body>
+</html>
